@@ -34,27 +34,77 @@ function sichereUrl(u) {
   try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:" ? x.href : null; } catch { return null; }
 }
 
-async function ladeGigs(el) {
-  const { data, error } = await sb.from("be_gigs").select("*").gte("date", heuteWien()).order("date");
-  if (error) { el.innerHTML = '<p class="leer">Termine konnten gerade nicht geladen werden.</p>'; return; }
-  if (!data.length) {
-    el.innerHTML = '<div class="leer"><p>Neue Shows werden bald angekündigt.</p><a href="#booking" class="link">Blind Eyes buchen →</a></div>';
+// Konzerte kommen von The RockNet – die Band pflegt ihre Termine nur dort.
+const ROCKNET_API = "https://therocknet.eu/api/bands/blind-eyes/konzerte";
+const ROCKNET_PROFIL = "https://therocknet.eu/bands/blind-eyes";
+
+function neu(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = String(text);
+  return e;
+}
+
+function link(href, cls, text) {
+  const a = neu("a", cls, text);
+  a.href = href; a.target = "_blank"; a.rel = "noopener";
+  return a;
+}
+
+function wienTeile(iso) {
+  const d = new Date(iso);
+  const f = (o) => new Intl.DateTimeFormat("de-AT", { timeZone: "Europe/Vienna", ...o }).format(d);
+  return {
+    tag: f({ day: "2-digit" }),
+    monat: f({ month: "short" }).replace(".", ""),
+    jahr: f({ year: "numeric" }),
+    wochentag: f({ weekday: "long" }),
+    zeit: f({ hour: "2-digit", minute: "2-digit" }),
+  };
+}
+
+async function ladeGigs(box) {
+  let data = null;
+  try {
+    const r = await fetch(ROCKNET_API);
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json();
+    if (!Array.isArray(data?.konzerte)) throw new Error("Format");
+  } catch {
+    const f = neu("div", "leer");
+    f.append(neu("p", null, "Termine gerade nicht erreichbar"), link(sichereUrl(data?.profil) || ROCKNET_PROFIL, "link", "Alle Termine auf The RockNet →"));
+    box.replaceChildren(f);
     return;
   }
-  el.innerHTML = data.map((g) => {
-    const t = datumTeile(g.date);
-    const ticket = sichereUrl(g.ticket_url);
-    return `
-      <article class="gig">
-        <div class="gig-datum"><span class="gig-tag">${t.tag}</span><span class="gig-monat">${esc(t.monat)} ${t.jahr}</span></div>
-        <div class="gig-ort">
-          <h3>${esc(g.title)}</h3>
-          <p>${esc([g.city, t.wochentag + (g.time ? ", " + g.time : "")].filter(Boolean).join(" · "))}</p>
-          ${g.info ? `<p class="gig-info">${esc(g.info)}</p>` : ""}
-        </div>
-        ${ticket ? `<a href="${esc(ticket)}" target="_blank" rel="noopener" class="btn btn-klein">Tickets</a>` : `<span class="gig-live">Live</span>`}
-      </article>`;
-  }).join("");
+
+  const liste = data.konzerte
+    .filter((k) => k && typeof k.beginn === "string" && !isNaN(new Date(k.beginn)))
+    .sort((a, b) => new Date(a.beginn) - new Date(b.beginn));
+
+  if (!liste.length) {
+    const l = neu("div", "leer");
+    const b = neu("a", "link", "Blind Eyes buchen →"); b.href = "#booking";
+    l.append(neu("p", null, "Gerade keine Termine – bald mehr!"), b);
+    box.replaceChildren(l);
+    return;
+  }
+
+  box.replaceChildren(...liste.map((k) => {
+    const t = wienTeile(k.beginn);
+    const art = neu("article", "gig");
+
+    const datum = neu("div", "gig-datum");
+    datum.append(neu("span", "gig-tag", t.tag), neu("span", "gig-monat", `${t.monat} ${t.jahr}`));
+
+    const ort = neu("div", "gig-ort");
+    ort.append(neu("h3", null, k.location || k.titel || "Konzert"));
+    ort.append(neu("p", null, [k.ort, `${t.wochentag}, ${t.zeit} Uhr`].filter(Boolean).join(" · ")));
+    if (k.mit) ort.append(neu("p", "gig-info", "mit " + k.mit));
+
+    const ticket = sichereUrl(k.tickets);
+    art.append(datum, ort, ticket ? link(ticket, "btn btn-klein", "Tickets") : neu("span", "gig-live", "Live"));
+    return art;
+  }));
 }
 
 async function ladeFotos() {
