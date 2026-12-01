@@ -36,11 +36,13 @@
         <!-- Login -->
         <section id="login" class="hidden max-w-md mx-auto text-center pt-10">
             <h1 class="text-5xl mb-3">Admin</h1>
-            <p class="text-gray-400 mb-8">Gib deine E-Mail ein, du kriegst einen Login-Link.</p>
+            <p class="text-gray-400 mb-8">Mit E-Mail und Passwort anmelden.</p>
             <form id="login-form" class="space-y-4 text-left">
                 <div><label for="email">E-Mail</label><input id="email" type="email" required autocomplete="email"></div>
-                <button class="btn-primary w-full py-4 text-white text-lg uppercase">Login-Link schicken</button>
+                <div><label for="passwort">Passwort</label><input id="passwort" type="password" autocomplete="current-password"></div>
+                <button class="btn-primary w-full py-4 text-white text-lg uppercase">Anmelden</button>
             </form>
+            <button id="link-btn" class="mt-6 text-sm text-gray-400 underline hover:text-white">Erstes Mal hier oder Passwort vergessen? Login-Link per Mail schicken</button>
             <p id="login-msg" class="mt-6 text-sm"></p>
         </section>
 
@@ -48,7 +50,38 @@
         <section id="bereich" class="hidden">
             <div class="flex gap-6 border-b border-white/10 mb-10 text-sm font-bold uppercase tracking-widest">
                 <button data-tab="termine" class="tab pb-3 border-b-2 border-transparent text-gray-500 tab-aktiv">Termine</button>
-                <button data-tab="galerie" class="tab pb-3 border-b-2 border-transparent text-gray-500">Galerie</button>
+                <button data-tab="galerie" class="tab pb-3 border-b-2 border-transparent text-gray-500">Fotos</button>
+                <button data-tab="impressum" class="tab pb-3 border-b-2 border-transparent text-gray-500">Impressum</button>
+                <button data-tab="konto" class="tab pb-3 border-b-2 border-transparent text-gray-500">Passwort</button>
+            </div>
+
+            <!-- Impressum -->
+            <div id="tab-impressum" class="hidden">
+                <form id="imp-form" class="bg-white/5 p-6 rounded-xl space-y-4">
+                    <h2 class="text-2xl">Impressum</h2>
+                    <p class="text-sm text-gray-400">Wer für die Website verantwortlich ist. Erscheint auf der Impressum-Seite.</p>
+                    <div><label for="imp-name">Name *</label><input id="imp-name" required placeholder="z.B. Emilio Math (für die Band Blind Eyes)"></div>
+                    <div><label for="imp-strasse">Straße &amp; Hausnummer *</label><input id="imp-strasse" required></div>
+                    <div><label for="imp-ort">PLZ &amp; Ort *</label><input id="imp-ort" required placeholder="z.B. 8010 Graz, Österreich"></div>
+                    <div class="grid md:grid-cols-2 gap-4">
+                        <div><label for="imp-mail">E-Mail *</label><input id="imp-mail" type="email" required></div>
+                        <div><label for="imp-tel">Telefon</label><input id="imp-tel"></div>
+                    </div>
+                    <button id="imp-save" class="btn-primary w-full py-3 text-white uppercase">Speichern</button>
+                    <p id="imp-msg" class="text-sm min-h-[1.25rem]"></p>
+                </form>
+            </div>
+
+            <!-- Passwort -->
+            <div id="tab-konto" class="hidden">
+                <form id="pw-form" class="bg-white/5 p-6 rounded-xl space-y-4 max-w-md">
+                    <h2 class="text-2xl">Passwort ändern</h2>
+                    <p class="text-sm text-gray-400">Danach kannst du dich mit E-Mail und Passwort anmelden.</p>
+                    <div><label for="pw1">Neues Passwort (mind. 8 Zeichen)</label><input id="pw1" type="password" minlength="8" required autocomplete="new-password"></div>
+                    <div><label for="pw2">Nochmal eingeben</label><input id="pw2" type="password" minlength="8" required autocomplete="new-password"></div>
+                    <button id="pw-save" class="btn-primary w-full py-3 text-white uppercase">Passwort speichern</button>
+                    <p id="pw-msg" class="text-sm min-h-[1.25rem]"></p>
+                </form>
             </div>
 
             <!-- Termine -->
@@ -117,30 +150,67 @@
             geladen = true;
             const { data: ok } = await sb.rpc("be_is_admin");
             if (!ok) { fehler("Diese E-Mail ist nicht als Admin freigeschaltet. Melde dich bei Tobias."); return; }
-            ladeAdminGigs(); ladeAdminBilder();
+            ladeAdminGigs(); ladeAdminBilder(); ladeImpressum();
         }
         if (!session) geladen = false;
     }
+    const msg = (id, ok, text) => { $(id).innerHTML = `<span class="${ok ? "text-green-400" : "text-red-400"}">${esc(text)}</span>`; };
+
     $("login-form").onsubmit = async (e) => {
         e.preventDefault();
+        if (!$("passwort").value) return msg("login-msg", false, "Bitte Passwort eingeben – oder unten einen Login-Link anfordern.");
         const btn = e.submitter; btn.disabled = true;
+        const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("passwort").value });
+        btn.disabled = false;
+        if (error) msg("login-msg", false, "E-Mail oder Passwort stimmt nicht. Noch kein Passwort? Dann unten den Login-Link anfordern.");
+    };
+    $("link-btn").onclick = async () => {
+        const email = $("email").value.trim();
+        if (!email) return msg("login-msg", false, "Bitte oben zuerst deine E-Mail eingeben.");
+        $("link-btn").disabled = true;
         const { error } = await sb.auth.signInWithOtp({
-            email: $("email").value.trim(),
+            email,
             options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname },
         });
-        btn.disabled = false;
-        $("login-msg").innerHTML = error
-            ? '<span class="text-rose-500">Das hat nicht geklappt. Bitte später nochmal probieren.</span>'
-            : '<span class="text-green-400">Link ist unterwegs – schau in dein Postfach und tipp drauf.</span>';
+        $("link-btn").disabled = false;
+        msg("login-msg", !error, error ? "Das hat nicht geklappt. Bitte später nochmal probieren." : "Link ist unterwegs – schau in dein Postfach und tipp drauf. Danach unter „Passwort“ ein eigenes Passwort festlegen.");
     };
     $("logout").onclick = () => sb.auth.signOut();
 
     // ---------- Tabs ----------
     document.querySelectorAll(".tab").forEach((t) => t.onclick = () => {
         document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("tab-aktiv", x === t));
-        $("tab-termine").classList.toggle("hidden", t.dataset.tab !== "termine");
-        $("tab-galerie").classList.toggle("hidden", t.dataset.tab !== "galerie");
+        ["termine", "galerie", "impressum", "konto"].forEach((n) => $("tab-" + n).classList.toggle("hidden", t.dataset.tab !== n));
     });
+
+    // ---------- Passwort ----------
+    $("pw-form").onsubmit = async (e) => {
+        e.preventDefault();
+        if ($("pw1").value !== $("pw2").value) return msg("pw-msg", false, "Die zwei Passwörter sind nicht gleich.");
+        $("pw-save").disabled = true;
+        const { error } = await sb.auth.updateUser({ password: $("pw1").value });
+        $("pw-save").disabled = false;
+        if (error) return msg("pw-msg", false, "Ging nicht: " + error.message);
+        $("pw-form").reset(); msg("pw-msg", true, "Passwort gespeichert ✓");
+    };
+
+    // ---------- Impressum ----------
+    const IMP = { name: "imp-name", strasse: "imp-strasse", ort: "imp-ort", email: "imp-mail", telefon: "imp-tel" };
+    async function ladeImpressum() {
+        const { data, error } = await sb.from("be_settings").select("value").eq("key", "impressum").maybeSingle();
+        if (error) return fehler("Impressum laden: " + error.message);
+        const v = data?.value || {};
+        for (const [k, id] of Object.entries(IMP)) $(id).value = v[k] || "";
+    }
+    $("imp-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const value = {};
+        for (const [k, id] of Object.entries(IMP)) value[k] = $(id).value.trim();
+        $("imp-save").disabled = true;
+        const { error } = await sb.from("be_settings").upsert({ key: "impressum", value, updated_at: new Date().toISOString() });
+        $("imp-save").disabled = false;
+        msg("imp-msg", !error, error ? "Speichern ging nicht: " + error.message : "Gespeichert ✓");
+    };
 
     // ---------- Termine ----------
     async function ladeAdminGigs() {

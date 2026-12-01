@@ -15,14 +15,26 @@
 <h1>Impressum</h1>
 <p>Angaben gemäß § 5 E-Commerce-Gesetz und § 25 Mediengesetz</p>
 <h2>Medieninhaber &amp; verantwortlich für den Inhalt</h2>
-<p>Emilio Math (für die Band Blind Eyes)<br>Kaiser-Franz-Josef-Kai 44<br>8010 Graz, Österreich</p>
+<p id="imp-adresse">Emilio Math (für die Band Blind Eyes)<br>Kaiser-Franz-Josef-Kai 44<br>8010 Graz, Österreich</p>
 <h2>Kontakt</h2>
-<p>E-Mail: <a class="link" href="mailto:management@blindeyes.band">management@blindeyes.band</a><br>Telefon: +43 660 2810600</p>
+<p id="imp-kontakt">E-Mail: <a class="link" href="mailto:management@blindeyes.band">management@blindeyes.band</a><br>Telefon: +43 660 2810600</p>
 <h2>Blattlinie</h2>
 <p>Informationen über die Band Blind Eyes, ihre Musik und Konzerte.</p>
 <h2>Haftung für Links</h2>
 <p>Für die Inhalte verlinkter externer Seiten sind ausschließlich deren Betreiber verantwortlich.</p>
 </main>
 <footer class="fuss"><div class="wrap"><span>© 2026 Blind Eyes</span><span><a href="impressum.html">Impressum</a><a href="datenschutz.html">Datenschutz</a></span></div></footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="blindeyes.js"></script>
+<script>
+// Impressum-Daten aus dem Admin laden (sonst bleibt der Text oben stehen)
+sb.from("be_settings").select("value").eq("key", "impressum").maybeSingle().then(({ data }) => {
+  const v = data?.value; if (!v || !v.name) return;
+  document.getElementById("imp-adresse").innerHTML = [v.name, v.strasse, v.ort].filter(Boolean).map(esc).join("<br>");
+  const mail = v.email ? `E-Mail: <a class="link" href="mailto:${esc(v.email)}">${esc(v.email)}</a>` : "";
+  const tel = v.telefon ? `Telefon: ${esc(v.telefon)}` : "";
+  document.getElementById("imp-kontakt").innerHTML = [mail, tel].filter(Boolean).join("<br>");
+});
+</script>
 </body>
 </html>
